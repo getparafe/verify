@@ -45,7 +45,11 @@ async function asAgent(agent: Agent, method: string, path: string, body: unknown
 
 async function main(): Promise<void> {
   const suffix = Date.now().toString(36);
-  const signup = await call('POST', '/auth/signup', { email: `verify-p2-${suffix}@example.com`, password: 'test-password-12345', name: 'Verify Fixtures' });
+  // An account exists only once its email is verified. A broker started with
+  // PARAFE_TEST_SIGNUP_CODE (staging, local) takes that code for @example.com addresses.
+  const { challenge_id } = await call('POST', '/auth/signup/email-code', { email: `verify-p2-${suffix}@example.com` });
+  const { signup_id } = await call('POST', '/auth/signup/verify-email', { challenge_id, code: process.env.PARAFE_TEST_SIGNUP_CODE ?? '000000' });
+  const signup = await call('POST', '/auth/signup/password', { signup_id, password: 'test-password-12345', name: 'Verify Fixtures' });
   const apiKey = signup.api_key.key as string;
 
   const register = async (name: string, kind: 'p256' | 'ed25519', scope_policies?: unknown): Promise<Agent> => {
