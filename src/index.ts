@@ -106,5 +106,12 @@ export type {
   AuthorizationModality,
   MandateRef,
   Parties,
+  PrincipalLevel,
+  SessionPrincipal,
+  AccountableLevel,
+  AgentProvider,
+  AgentDeployer,
+  AccountableParty,
+  AgentRoles,
   PublicKeyResponse,
 } from './types.js';

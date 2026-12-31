@@ -20,11 +20,12 @@ This is the **neutrality proof point** — any party receiving a Parafe artifact
 - `src/jwt-verify.ts` — Credential + consent JWT verification via jose.
 - `src/receipt-verify.ts` — v1 receipts: raw Ed25519 verification of canonicalized receipt JSON.
 - `src/verify.ts` — Auto-detect façade.
+- `src/internal/roles.ts` — runtime guards for the SPEC-005 claims (`*_principal`, `*_roles`; receipts' `participants.*.principal`/`roles`): optional, but malformed when present is refused.
 - `src/internal/ed25519.ts` — Isomorphic Ed25519 via @noble/ed25519: the synchronous `verify` with @noble/hashes' sha512, so no WebCrypto is needed.
 - `src/internal/base64.ts` — base64 / base64url helpers.
 - `tests/unit/` — vitest unit tests against committed fixtures.
 - `tests/integration/` — vitest integration tests against staging broker.
-- `tests/fixtures/` — Committed artifacts: two production v1 receipts (verified against production's Ed25519 key), a set of v2 artifacts with their JWKS from a local Phase 1 broker, `broker-phase2-artifacts.json` (action receipts, acknowledgments, a session receipt listing them, DID documents) from a local Phase 2 broker, and `broker-operator-principal-artifacts.json` (credentials and tokens with operator and principal).
+- `tests/fixtures/` — Committed artifacts: two production v1 receipts (verified against production's Ed25519 key), a set of v2 artifacts with their JWKS from a local Phase 1 broker, `broker-phase2-artifacts.json` (action receipts, acknowledgments, a session receipt listing them, DID documents) from a local Phase 2 broker, and `broker-operator-principal-artifacts.json` (credentials, tokens and a receipt with operator and principal, and SPEC-005's principal levels, roles and domains).
 - `tests/fixtures/ap2-*.json` — AP2 vectors: `ap2-sdk-vectors.json` (minted and verified by the AP2 Python SDK; regenerate with `tests/scripts/generate-ap2-vectors.py`, instructions inside), the spec's encoded examples, and AP2 PR #307's golden vectors.
 - `tests/scripts/generate-fixtures.ts` — Regenerates fixtures from a running broker. `generate-phase2-fixtures.ts` and `generate-operator-principal-fixtures.ts` write the Phase 2 and operator/principal fixtures (`npx tsx`).
 
