@@ -90,6 +90,7 @@ describe('who is responsible for the other agent (SPEC-005)', () => {
     expect((await verifyConsent(await mint({ initiator_roles: { provider: null, deployer: null, accountable_party: party } }), { key })).valid).toBe(true);
     for (const bad of [
       { initiator_principal: 'claimed' }, { initiator_principal: {} }, { target_principal: { level: 'claimed', domain: ['a.example'] } },
+      { initiator_principal: { level: 'authorized_2fa', authorized_at: 1798754400 } },
       { initiator_principal: { level: 'vouched', vouched_by: 'org' } }, { target_roles: null }, { initiator_roles: { provider: null, deployer: null } },
       { initiator_roles: { deployer: null, accountable_party: party } }, { initiator_roles: { provider: null, deployer: { type: 'org' }, accountable_party: party } },
     ]) {
@@ -97,5 +98,29 @@ describe('who is responsible for the other agent (SPEC-005)', () => {
       expect(r.valid, JSON.stringify(bad)).toBe(false);
       expect(r.error?.code).toBe('MALFORMED');
     }
+  });
+
+  it('says how and when the person authorized the request (the request authorization flow)', async () => {
+    const ring = await createTestKeyring();
+    const key = ring.keySource;
+    const principal = { type: 'personal', level: 'authorized_passkey', method: 'claim', authorized_at: '2026-12-31T22:00:00.000Z' };
+    const token = await mintConsent({ privateKey: ring.joseSigningKey, claims: { initiator_principal: principal } });
+    expect((await verifyConsent(token, { key })).claims?.initiator_principal).toEqual(principal);
+
+    const mint = (entry: unknown) => new SignJWT({ ver: 2, receipt_id: 'r', session_id: 's', participants: { initiator: {}, target: {} }, consent_tokens: entry, session: {} })
+      .setProtectedHeader({ alg: 'ES256', kid: ring.esKeyId, typ: 'parafe-session-receipt+jwt' }).setIssuedAt().sign(ring.joseSigningKey);
+    const entry = { scope: 'order', initiator_principal_level: principal.level, authorized_at: principal.authorized_at };
+    const receipt = await mint([{ scope: 'menu' }, entry]);
+    expect(((await verifyReceipt(receipt, { key })).claims as ReceiptV2Payload).consent_tokens[1]).toEqual(entry);
+    for (const bad of [[{ ...entry, initiator_principal_level: 6 }], [{ ...entry, authorized_at: null }], [null], {}]) {
+      expect((await verifyReceipt(await mint(bad), { key })).error?.code, JSON.stringify(bad)).toBe('MALFORMED');
+    }
+
+    // A level raised after signing.
+    const raise = (jws: string) => {
+      const [h, p, sig] = jws.split('.');
+      return [h, Buffer.from(Buffer.from(p!, 'base64url').toString().replaceAll('authorized_passkey', 'approved')).toString('base64url'), sig].join('.');
+    };
+    for (const r of [await verifyConsent(raise(token), { key }), await verifyReceipt(raise(receipt), { key })]) expect(r.error?.code).toBe('INVALID_SIGNATURE');
   });
 });

@@ -1,7 +1,7 @@
 import { jwtVerify } from 'jose';
 import { MalformedArtifactError, VerifyError, InvalidSignatureError } from './errors.js';
 import { brokerKeyFor } from './internal/broker-key.js';
-import { assertPrincipal, assertRoles } from './internal/roles.js';
+import { assertPrincipal, assertRoles, assertTokenPrincipal } from './internal/roles.js';
 import { coerceJoseError } from './jwt-verify.js';
 import type { ReceiptV2Payload, VerifyOptions, VerifyResult } from './types.js';
 
@@ -37,6 +37,8 @@ export async function verifyReceiptJWS(
       assertPrincipal(p?.principal, `participants.${side}.principal`);
       assertRoles(p?.roles, `participants.${side}.roles`);
     }
+    if (!Array.isArray(payload.consent_tokens)) throw new MalformedArtifactError('Receipt "consent_tokens" is not a list', 'consent_tokens');
+    payload.consent_tokens.forEach((t: unknown, i) => assertTokenPrincipal(t, `consent_tokens[${i}]`));
     return { valid: true, claims: payload as unknown as ReceiptV2Payload, format: 'receipt-jws', keyId, verifiedAt };
   } catch (err) {
     if (err instanceof VerifyError && (err.code === 'KEY_FETCH_FAILED' || err.code === 'KEY_PIN_MISMATCH')) throw err;

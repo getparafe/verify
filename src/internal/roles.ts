@@ -12,7 +12,7 @@ const stringsOrAbsent = (o: Record<string, unknown>, keys: string[]) => keys.eve
  */
 export function assertPrincipal(v: unknown, at: string): void {
   if (v === undefined) return;
-  if (!isObject(v) || typeof v.level !== 'string' || !stringsOrAbsent(v, ['id', 'domain', 'ref', 'approved_by'])
+  if (!isObject(v) || typeof v.level !== 'string' || !stringsOrAbsent(v, ['id', 'domain', 'ref', 'approved_by', 'authorized_at'])
     || (v.vouched_by !== undefined && (!isObject(v.vouched_by) || !stringsOrAbsent(v.vouched_by, ['id', 'domain'])))) {
     throw new MalformedArtifactError(`"${at}" is not a session principal`, at);
   }
@@ -25,5 +25,12 @@ export function assertRoles(v: unknown, at: string): void {
     || !(v.provider === null || party(v.provider, ['level', 'status']))
     || !(v.deployer === null || party(v.deployer, ['id']))) {
     throw new MalformedArtifactError(`"${at}" is not a set of agent roles`, at);
+  }
+}
+
+/** What a receipt says about the principal behind one consent token (receipts since 2026-12-31). */
+export function assertTokenPrincipal(v: unknown, at: string): void {
+  if (!isObject(v) || !stringsOrAbsent(v, ['initiator_principal_level', 'authorized_at'])) {
+    throw new MalformedArtifactError(`"${at}" is not a receipt's consent token`, at);
   }
 }
