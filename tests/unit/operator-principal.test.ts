@@ -6,7 +6,8 @@
  */
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { decodeJwt } from 'jose';
+import { SignJWT, decodeJwt } from 'jose';
+import { createTestKeyring, mintConsent } from '../helpers/mint.js';
 import { verifyCredential, verifyIdentityCredential, verifyConsent, verifyReceipt, staticJwks, type Parties, type ReceiptV2Payload } from '../../src/index.js';
 
 const fx = JSON.parse(readFileSync(new URL('../fixtures/broker-operator-principal-artifacts.json', import.meta.url), 'utf8'));
@@ -37,5 +38,64 @@ describe('operator and principal (SPEC-002)', () => {
     const rc = await verifyReceipt(fx.receipt_jws, opts);
     expect(rc.valid).toBe(true);
     expect((rc.claims as ReceiptV2Payload).participants.initiator.parties).toEqual(userParties);
+  });
+});
+
+describe('who is responsible for the other agent (SPEC-005)', () => {
+  const org = { id: fx.platform_org_id, tier: 'domain_verified', domain: fx.domain };
+  const acting = { type: 'external', ref: 'user-fx1', level: 'vouched', vouched_by: { type: 'org', id: fx.platform_org_id, domain: fx.domain } };
+
+  it('the consent token says who each agent acts for, who is responsible for it, and its web domain', async () => {
+    const { valid, claims } = await verifyConsent(fx.consent_token, opts);
+    expect(valid).toBe(true);
+    expect(claims?.initiator_principal).toMatchObject(acting);
+    expect(claims?.initiator_roles).toMatchObject({ provider: { source: 'operator', ...org }, deployer: null, accountable_party: { role: 'provider', level: 'domain_verified', ...org } });
+    expect(claims?.target_principal).toMatchObject({ type: 'org', level: 'claimed', id: org.id, domain: org.domain });
+    expect(claims?.target_roles).toMatchObject({ provider: null, deployer: org, accountable_party: { role: 'deployer', level: 'domain_verified', ...org } });
+  });
+
+  it('so does the receipt', async () => {
+    const { valid, claims } = await verifyReceipt(fx.receipt_jws, opts);
+    expect(valid).toBe(true);
+    const { initiator, target } = (claims as ReceiptV2Payload).participants;
+    expect(initiator.principal).toMatchObject(acting);
+    expect(initiator.roles?.accountable_party.domain).toBe(fx.domain);
+    expect(target.roles?.deployer?.domain).toBe(fx.domain);
+  });
+
+  it('refuses a token or receipt whose domain was changed', async () => {
+    const swap = (jws: string) => {
+      const [h, p, sig] = jws.split('.');
+      const body = Buffer.from(p!, 'base64url').toString().replaceAll(fx.domain, 'someone-else.example.com');
+      return [h, Buffer.from(body).toString('base64url'), sig].join('.');
+    };
+    for (const r of [await verifyConsent(swap(fx.consent_token), opts), await verifyReceipt(swap(fx.receipt_jws), opts)]) {
+      expect(r.valid).toBe(false);
+      expect(r.error?.code).toBe('INVALID_SIGNATURE');
+    }
+  });
+
+  it('refuses a signed claim of the wrong shape, and accepts artifacts from before these claims', async () => {
+    const ring = await createTestKeyring();
+    const mint = (claims: Record<string, unknown>) => mintConsent({ privateKey: ring.joseSigningKey, claims });
+    const mintReceipt = (initiator: Record<string, unknown>) => new SignJWT({ ver: 2, receipt_id: 'r', session_id: 's', participants: { initiator, target: {} }, consent_tokens: [], session: {} })
+      .setProtectedHeader({ alg: 'ES256', kid: ring.esKeyId, typ: 'parafe-session-receipt+jwt' }).setIssuedAt().sign(ring.joseSigningKey);
+    const key = ring.keySource;
+    expect((await verifyReceipt(await mintReceipt({}), { key })).valid).toBe(true);
+    for (const bad of [{ principal: { type: 'org' } }, { roles: { provider: null, deployer: null, accountable_party: null } }]) {
+      expect((await verifyReceipt(await mintReceipt(bad), { key })).error?.code).toBe('MALFORMED');
+    }
+    expect((await verifyConsent(await mint({}), { key })).valid).toBe(true);
+    const party = { role: null, level: 'none' };
+    expect((await verifyConsent(await mint({ initiator_roles: { provider: null, deployer: null, accountable_party: party } }), { key })).valid).toBe(true);
+    for (const bad of [
+      { initiator_principal: 'claimed' }, { initiator_principal: {} }, { target_principal: { level: 'claimed', domain: ['a.example'] } },
+      { initiator_principal: { level: 'vouched', vouched_by: 'org' } }, { target_roles: null }, { initiator_roles: { provider: null, deployer: null } },
+      { initiator_roles: { deployer: null, accountable_party: party } }, { initiator_roles: { provider: null, deployer: { type: 'org' }, accountable_party: party } },
+    ]) {
+      const r = await verifyConsent(await mint(bad), { key });
+      expect(r.valid, JSON.stringify(bad)).toBe(false);
+      expect(r.error?.code).toBe('MALFORMED');
+    }
   });
 });

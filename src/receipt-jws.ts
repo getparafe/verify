@@ -1,6 +1,7 @@
 import { jwtVerify } from 'jose';
 import { MalformedArtifactError, VerifyError, InvalidSignatureError } from './errors.js';
 import { brokerKeyFor } from './internal/broker-key.js';
+import { assertPrincipal, assertRoles } from './internal/roles.js';
 import { coerceJoseError } from './jwt-verify.js';
 import type { ReceiptV2Payload, VerifyOptions, VerifyResult } from './types.js';
 
@@ -31,6 +32,10 @@ export async function verifyReceiptJWS(
     if (payload.ver !== 2) throw new MalformedArtifactError('Not a v2 session receipt (ver)', 'ver');
     for (const f of ['receipt_id', 'session_id', 'participants', 'consent_tokens', 'session'] as const) {
       if (payload[f] === undefined || payload[f] === null) throw new MalformedArtifactError(`Receipt missing "${f}"`, f);
+    }
+    for (const [side, p] of Object.entries(payload.participants as Record<string, Record<string, unknown> | null>)) {
+      assertPrincipal(p?.principal, `participants.${side}.principal`);
+      assertRoles(p?.roles, `participants.${side}.roles`);
     }
     return { valid: true, claims: payload as unknown as ReceiptV2Payload, format: 'receipt-jws', keyId, verifiedAt };
   } catch (err) {

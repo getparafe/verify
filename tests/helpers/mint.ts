@@ -131,6 +131,8 @@ export interface MintConsentInput {
   iat?: number;
   exp?: number;
   iss?: string;
+  /** Extra claims, e.g. `initiator_roles`. */
+  claims?: Record<string, unknown>;
 }
 
 export async function mintConsent(input: MintConsentInput): Promise<string> {
@@ -146,6 +148,7 @@ export async function mintConsent(input: MintConsentInput): Promise<string> {
     initiator_agent_id: input.initiator_agent_id ?? 'prf_agent_initiator',
     target_agent_id: input.target_agent_id ?? 'prf_agent_target',
     parent_token_id: null,
+    ...input.claims,
   })
     .setProtectedHeader(header(input.privateKey))
     .setIssuedAt(now)

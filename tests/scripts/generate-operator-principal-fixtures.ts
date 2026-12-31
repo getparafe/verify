@@ -1,5 +1,6 @@
 /**
- * Artifacts from a broker running SPEC-002 (operator and principal), for unit tests.
+ * Artifacts from a broker running SPEC-002 (operator and principal) and SPEC-005
+ * (session principal, roles, organization domains), for unit tests.
  * Usage (a broker on :3000 with PARAFE_ADMIN_KEY=local-admin, PoP required or not):
  *   PARAFE_TEST_BROKER_URL=http://localhost:3000 PARAFE_TEST_ADMIN_KEY=local-admin npx tsx tests/scripts/generate-operator-principal-fixtures.ts
  * Writes tests/fixtures/broker-operator-principal-artifacts.json. Not run in CI.
@@ -30,8 +31,10 @@ const setup = await call('POST', '/admin/test/handshake-setup', { verification_t
 const key = { Authorization: `Bearer ${setup.api_key}` };
 const ini = generateKeyPairSync('ec', { namedCurve: 'P-256' });
 const tgt = generateKeyPairSync('ec', { namedCurve: 'P-256' });
-const a = await call('POST', '/agents/register', { agent_name: `fx-user-${run}`, principal_name: 'Fixture User', public_key: spki(ini.publicKey), acts_for: { ref: 'user-fx1' } }, key);
-const b = await call('POST', '/agents/register', { agent_name: `fx-shop-${run}`, principal_name: 'Fixture Shop', public_key: spki(tgt.publicKey) }, key);
+const register = async (pair: { publicKey: KeyObject; privateKey: KeyObject }, body: Record<string, unknown>) =>
+  call('POST', '/agents/register', { public_key: spki(pair.publicKey), ...body }, { ...key, 'Parafe-PoP': await pop(pair.privateKey, 'POST', '/agents/register', {}) });
+const a = await register(ini, { agent_name: `fx-user-${run}`, principal_name: 'Fixture User', acts_for: { ref: 'user-fx1' } });
+const b = await register(tgt, { agent_name: `fx-shop-${run}`, principal_name: 'Fixture Shop' });
 const initPath = '/handshake/initiate';
 const init = await call('POST', initPath, { initiator_credential: a.credential, target_agent_id: b.agent_id, requested_scope: 'any', authorization: { modality: 'autonomous' } },
   { 'Parafe-PoP': await pop(ini.privateKey, 'POST', initPath, { target_agent_id: b.agent_id, requested_scope: 'any' }) });
@@ -43,7 +46,7 @@ const close = await call('POST', closePath, { session_id: done.session.session_i
 const jwks = await (await fetch(`${BROKER}/.well-known/jwks.json`)).json();
 
 writeFileSync(new URL('../fixtures/broker-operator-principal-artifacts.json', import.meta.url), JSON.stringify({
-  note: `Generated ${new Date().toISOString()} by a local broker with SPEC-002 (operator and principal).`,
+  note: `Generated ${new Date().toISOString()} by a local broker with SPEC-002 (operator and principal) and SPEC-005 (principal levels, roles, domains).`,
   jwks, platform_org_id: setup.org_id, domain,
   credential_jwt: a.credential, credential_sd_jwt: a.credential_sd_jwt,
   consent_token: done.consent_token.token, receipt_jws: close.receipt,

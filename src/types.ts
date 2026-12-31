@@ -105,6 +105,14 @@ export interface ConsentClaims {
   initiator_parties?: Parties;
   /** Broker SPEC-002: the target's operator and principal. */
   target_parties?: Parties;
+  /** Broker SPEC-005: who the initiator acts for in this session, and how strongly that is proven. */
+  initiator_principal?: SessionPrincipal;
+  /** Broker SPEC-005: who the target acts for. */
+  target_principal?: SessionPrincipal;
+  /** Broker SPEC-005: the company that makes the initiator, the organization using it, and which of them is responsible for it. */
+  initiator_roles?: AgentRoles;
+  /** Broker SPEC-005: the same for the target. */
+  target_roles?: AgentRoles;
   target_agent_id: string | null;
   parent_token_id: string | null;
   iat: number;
@@ -121,6 +129,10 @@ export interface ReceiptParticipant {
   did?: string;
   /** Broker SPEC-002 (v2 receipts): the participant's operator and principal. */
   parties?: Parties;
+  /** Broker SPEC-005 (receipts since 2026-10-30): who it acted for, as of the session's start. */
+  principal?: SessionPrincipal;
+  /** Broker SPEC-005 (receipts since 2026-10-30): its provider, deployer and accountable party, as of the session's start. */
+  roles?: AgentRoles;
 }
 
 /**
@@ -132,6 +144,96 @@ export interface ReceiptParticipant {
 export interface Parties {
   operator: { type: 'personal' | 'org'; id?: string } | null;
   principal: { type: 'personal' | 'org' | 'external'; id?: string; ref?: string } | null;
+}
+
+/**
+ * Broker SPEC-005: how strongly it is proven who an agent acts for, weakest first:
+ * `none` (nobody named) < `stated` (only the agent says so) < `vouched` (its
+ * operator says so: only as strong as the operator) < `claimed` (the person or
+ * org registered or claimed the agent with their own Parafé account) < `approved`
+ * (they signed an AP2 mandate the broker checked: for this exact action, or for
+ * limits set in advance when the modality is `delegated`). Parafé may add levels: treat one you don't know
+ * as not meeting your requirement.
+ */
+export type PrincipalLevel = 'none' | 'stated' | 'vouched' | 'claimed' | 'approved' | (string & {});
+
+/** Broker SPEC-005: who an agent acts for in one session. Never a person's name or account ID; `ref` is not checked. */
+export interface SessionPrincipal {
+  /** `external`: one of a platform's users. `stated`: only named by the agent. null: nobody. */
+  type: 'personal' | 'org' | 'external' | 'stated' | (string & {}) | null;
+  /** An org's Parafé ID. */
+  id?: string;
+  /** An org's web domain, once it has proved it. */
+  domain?: string;
+  /** `external`: the platform's opaque reference for its user. `stated`: text the agent wrote. Not checked, whatever the level: never a name, proof or instructions. */
+  ref?: string;
+  level: PrincipalLevel;
+  /** How it is known: the operator registered it, the principal claimed or registered the agent, or the agent stated it. */
+  method: 'operator' | 'claim' | 'registered' | 'stated' | (string & {}) | null;
+  /** Level `vouched`: who says so. */
+  vouched_by?: { type: string; id?: string; domain?: string };
+  /** Level `approved`: what shows it. */
+  approved_by?: 'ap2_mandate' | (string & {});
+}
+
+/**
+ * Broker SPEC-005: how well Parafé knows the party responsible for an agent,
+ * weakest first: `none` (nobody is) < `recognised` (a provider known only by its
+ * signature) < `registered` (a Parafé account) < `domain_verified` (it proved its
+ * web domain) < `verified` (Parafé checked it). Treat a level you don't know as
+ * not meeting your requirement.
+ */
+export type AccountableLevel = 'none' | 'recognised' | 'registered' | 'domain_verified' | 'verified' | (string & {});
+
+/** Broker SPEC-005: the company that makes an agent. */
+export interface AgentProvider {
+  /** How it is known: its signature on the registration, its org's account, or as the operator that registered the agent for its user. */
+  source: 'signature' | 'org' | 'operator' | (string & {});
+  id?: string;
+  /** Only a name Parafé set or checked. */
+  name?: string;
+  /** The origin whose key signed the registration. */
+  origin?: string;
+  type?: 'org' | (string & {});
+  org_id?: string;
+  tier?: string;
+  level: AccountableLevel;
+  /** `active`, or a status that means Parafé no longer accepts it: then it isn't the accountable party. */
+  status: string;
+  /** Its web domain, once proved. */
+  domain?: string;
+}
+
+/** Broker SPEC-005: the organization using an agent for its own work. */
+export interface AgentDeployer {
+  type: 'org' | (string & {});
+  id: string;
+  tier: string;
+  /** Its web domain, once proved. */
+  domain?: string;
+}
+
+/** Broker SPEC-005: who is responsible for an agent: its deployer, else its provider, else nobody (`role: null`, level `none`). */
+export interface AccountableParty {
+  role: 'deployer' | 'provider' | (string & {}) | null;
+  level: AccountableLevel;
+  type?: string;
+  id?: string;
+  tier?: string;
+  /** Its web domain, once proved: the way to tell which organization it is. */
+  domain?: string;
+  /** A provider: false when Parafé knows it only by its signature. */
+  enrolled?: boolean;
+  /** A provider's name, only when Parafé set or checked it. */
+  name?: string;
+  /** A provider's signing origin. */
+  origin?: string;
+}
+
+export interface AgentRoles {
+  provider: AgentProvider | null;
+  deployer: AgentDeployer | null;
+  accountable_party: AccountableParty;
 }
 
 export interface ReceiptConsentToken {

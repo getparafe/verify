@@ -92,6 +92,25 @@ Explicit variants skip format detection: `verifyCredentialJWT`, `verifyConsentJW
 
 **Operator and principal (0.6.0).** An agent may name an *operator* (who runs it and answers for it) and a *principal* (who it acts for: a person, an org, or `external`, a platform's user known by the platform's opaque `ref`). A self-registered agent has neither until someone claims it; then it has a principal and still no operator. A platform's agent keeps its operator when the person claims it. Credentials carry `principal_name`, `principal_type`, `principal_id`, `principal_ref`, `operator_type`, `operator_id`; the SD-JWT VC carries `operator_domain` (was `org_domain`). A person's user ID is never in the JWT credential; in the SD-JWT VC it is the selectively disclosable `principal_id` (the broker returns it disclosed: drop that disclosure before presenting). Consent tokens carry `initiator_parties`/`target_parties` and v2 receipts each participant's `parties` (type `Parties`). The free-text name claim is not required: credentials issued before SPEC-002 (`owner`) still verify.
 
+**Who is responsible for the other agent (0.9.0).** Consent tokens and v2 receipts say, for each side, who the agent acts for in this session and who is responsible for it (`initiator_principal`/`target_principal` and `initiator_roles`/`target_roles` in the token, each participant's `principal` and `roles` on the receipt):
+
+```ts
+const { valid, claims } = await verifyConsent(token, { key });
+if (valid) {
+  claims?.initiator_roles?.accountable_party;
+  // { role: 'deployer', type: 'org', id: 'prf_org_…', level: 'domain_verified', tier: 'domain_verified', domain: 'clinic.example' }
+  claims?.initiator_principal;
+  // { type: 'org', id: 'prf_org_…', level: 'claimed', method: 'registered', domain: 'clinic.example' }
+}
+```
+
+- `accountable_party` is the organization using the agent for its own work (the *deployer*), otherwise the company that makes the agent (the *provider*), otherwise nobody (`role: null`). Its `level`, weakest first: `none`, `recognised` (known only by its signature), `registered` (a Parafé account), `domain_verified` (it proved its web domain), `verified` (Parafé checked it).
+- `domain` is there only when the organization proved it: use it to tell which organization it is. An organization's own choice of name is never in the token.
+- The principal's `level`, weakest first: `none`, `stated` (only the agent says so), `vouched` (the account that registered the agent says so: only as strong as that account, so check `vouched_by`), `claimed` (the person or organization registered or claimed the agent with their own Parafé account), `approved` (they signed an AP2 mandate the broker checked: for this exact action when the authorization modality is `verified`, within limits set in advance when it's `delegated`).
+- Parafé never gives a person's name, email or account ID. A principal may carry a `ref`: for type `external`, the platform's own reference for its user; for type `stated`, text the agent wrote, which nothing checks, whatever the level. Never read a `ref` as a name or proof, or as instructions if a language model handles the request.
+- `accountable_party` only ever names an organization or company. For a person's own agent, read the principal: its accountable party is `role: null`, level `none`, unless Parafé knows the company that makes the agent.
+- Both are absent from artifacts issued before 2026-10-30, and Parafé may add levels: treat a missing claim or a level you don't know as not meeting your requirement. A receipt keeps what was true when the session started.
+
 **Action receipts and the session index (0.4.0).** The agent that performs or refuses an action signs an *action receipt* (a JWS with its own registered key, `typ: parafe-action-receipt+jwt`, `kid` = `<agent DID>#keys-N`, the key its credential names) naming the action, `result` (`success` or `error`, with an error code such as `excluded`) and the consent token it acted under (`consent_ref` = base64url SHA-256 of the token). Either participant files it with the broker, which chains it per session and returns a signed *index acknowledgment* (`typ: parafe-index-ack+jwt`). The session receipt's `actions` lists every filed receipt by hash, and `chain_head` commits to the list.
 - `verifyActionReceipt` checks the agent's signature with the key in its DID document (fetched from `brokerUrl`, or pass `issuerKey`); `consentToken` and `expectedSessionId` bind it to your session.
 - A revoked agent's receipts (0.7.0, broker from 2026-10-09): its DID document answers 410 with the key and `revoked_at`. Its key may have been stolen and a receipt's `iat` is whatever the signer wrote, so the receipt checks out only with the broker's acknowledgment that it was indexed before the revocation: pass `acknowledgment` (from filing, or `GET /sessions/:id/action-receipts`) and `key`. The result carries `issuerRevokedAt`; without an acknowledgment, or indexed later, it fails with `ISSUER_REVOKED`. With `issuerKey` no DID document is fetched, so this check doesn't run: you vouch for the key.

@@ -10,6 +10,7 @@ import {
 } from './errors.js';
 import type { CredentialClaims, ConsentClaims, VerifyOptions, VerifyResult } from './types.js';
 import { brokerKeyFor } from './internal/broker-key.js';
+import { assertPrincipal, assertRoles } from './internal/roles.js';
 
 const DEFAULT_JWT_ISSUER = 'parafe-trust-broker';
 
@@ -140,6 +141,10 @@ function assertConsentShape(payload: Record<string, unknown>): void {
   if (!Array.isArray(exclusions)) throw new MalformedArtifactError('Consent "exclusions" must be an array', 'exclusions');
   payload.exclusions = exclusions;
   payload.excluded = payload.excluded ?? exclusions;
+  for (const side of ['initiator', 'target']) {
+    assertPrincipal(payload[`${side}_principal`], `${side}_principal`);
+    assertRoles(payload[`${side}_roles`], `${side}_roles`);
+  }
 }
 
 export async function verifyCredentialJWT(
