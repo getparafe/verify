@@ -20,7 +20,7 @@ This is the **neutrality proof point** — any party receiving a Parafe artifact
 - `src/jwt-verify.ts` — Credential + consent JWT verification via jose.
 - `src/receipt-verify.ts` — v1 receipts: raw Ed25519 verification of canonicalized receipt JSON.
 - `src/verify.ts` — Auto-detect façade.
-- `src/internal/roles.ts` — runtime guards for the SPEC-005 claims (`*_principal`, `*_roles`; receipts' `participants.*.principal`/`roles`): optional, but malformed when present is refused.
+- `src/internal/roles.ts` — runtime guards for the SPEC-005 claims (`*_principal`, `*_roles`; receipts' `participants.*.principal`/`roles`, and each consent token entry's `initiator_principal_level`/`authorized_at`): optional, but malformed when present is refused.
 - `src/internal/ed25519.ts` — Isomorphic Ed25519 via @noble/ed25519: the synchronous `verify` with @noble/hashes' sha512, so no WebCrypto is needed.
 - `src/internal/base64.ts` — base64 / base64url helpers.
 - `tests/unit/` — vitest unit tests against committed fixtures.
