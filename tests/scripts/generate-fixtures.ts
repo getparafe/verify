@@ -62,8 +62,12 @@ async function main(): Promise<void> {
 
   // 2. Sign up a developer (the starter API key registers agents)
   const suffix = Date.now().toString(36);
-  const signup = await postJson('/auth/signup', {
-    email: `verify-fixture-${suffix}@example.com`,
+  // An account exists only once its email is verified. A broker started with
+  // PARAFE_TEST_SIGNUP_CODE (staging, local) takes that code for @example.com addresses.
+  const { challenge_id } = await postJson('/auth/signup/email-code', { email: `verify-fixture-${suffix}@example.com` });
+  const { signup_id } = await postJson('/auth/signup/verify-email', { challenge_id, code: process.env.PARAFE_TEST_SIGNUP_CODE ?? '000000' });
+  const signup = await postJson('/auth/signup/password', {
+    signup_id,
     password: 'test-password-12345',
     name: 'Verify Fixtures',
   });

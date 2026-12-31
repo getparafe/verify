@@ -54,8 +54,12 @@ suite('integration: full handshake lifecycle against a live broker', () => {
 
   async function signupApiKey(label: string): Promise<string> {
     const suffix = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-    const signup = await post<{ api_key: { key: string } }>('/auth/signup', {
-      email: `verify-${label}-${suffix}@example.com`,
+    // An account exists only once its email is verified. A broker started with
+    // PARAFE_TEST_SIGNUP_CODE (staging, local) takes that code for @example.com addresses.
+    const { challenge_id } = await post<{ challenge_id: string }>('/auth/signup/email-code', { email: `verify-${label}-${suffix}@example.com` });
+    const { signup_id } = await post<{ signup_id: string }>('/auth/signup/verify-email', { challenge_id, code: process.env.PARAFE_TEST_SIGNUP_CODE ?? '000000' });
+    const signup = await post<{ api_key: { key: string } }>('/auth/signup/password', {
+      signup_id,
       password: 'test-password-12345',
       name: `Verify ${label}`,
     });
