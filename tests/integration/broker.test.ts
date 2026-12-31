@@ -117,6 +117,10 @@ suite('integration: full handshake lifecycle against a live broker', () => {
     expect(consent.session_id).toBe(sessionId);
     expect(consent.exclusions).toEqual(['delete_profile']);
     expect(consent.initiator_proof).toBe('pop');
+    // Broker SPEC-005: who is responsible for the initiator (registered with a person's API key).
+    const person = { type: 'personal', level: 'claimed', method: 'registered' };
+    expect(consent.initiator_principal).toEqual(person);
+    expect(consent.initiator_roles).toEqual({ provider: null, deployer: null, accountable_party: { role: null, level: 'none' } });
 
     // The initiator presents the token with a proof; the target checks it offline
     const presentation = await proof(initiator.privateKey, { ath: createHash('sha256').update(token).digest('base64url'), aud: targReg.did });
@@ -142,6 +146,7 @@ suite('integration: full handshake lifecycle against a live broker', () => {
     const receiptResult = await verifyReceipt(closed, { key });
     expect(receiptResult.valid).toBe(true);
     expect((receiptResult.claims as ReceiptV2Payload).session_id).toBe(sessionId);
+    expect((receiptResult.claims as ReceiptV2Payload).participants.initiator.principal).toEqual(person);
     expect((receiptResult.claims as ReceiptV2Payload).consent_tokens[0]?.exclusions).toEqual(['delete_profile']);
     const index = await verifySessionIndex(receiptResult.claims as ReceiptV2Payload, { receipts: [actionReceipt], acknowledgments: [filed.acknowledgment], key });
     expect(index.valid).toBe(true);
