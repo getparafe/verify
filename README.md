@@ -97,16 +97,17 @@ Explicit variants skip format detection: `verifyCredentialJWT`, `verifyConsentJW
 ```ts
 const { valid, claims } = await verifyConsent(token, { key });
 if (valid) {
-  claims.initiator_roles?.accountable_party;
+  claims?.initiator_roles?.accountable_party;
   // { role: 'deployer', type: 'org', id: 'prf_org_…', level: 'domain_verified', tier: 'domain_verified', domain: 'clinic.example' }
-  claims.initiator_principal;
+  claims?.initiator_principal;
   // { type: 'org', id: 'prf_org_…', level: 'claimed', method: 'registered', domain: 'clinic.example' }
 }
 ```
 
 - `accountable_party` is the organization using the agent for its own work (the *deployer*), otherwise the company that makes the agent (the *provider*), otherwise nobody (`role: null`). Its `level`, weakest first: `none`, `recognised` (known only by its signature), `registered` (a Parafé account), `domain_verified` (it proved its web domain), `verified` (Parafé checked it).
 - `domain` is there only when the organization proved it: use it to tell which organization it is. An organization's own choice of name is never in the token.
-- The principal's `level`, weakest first: `none`, `stated` (the agent says so, no proof), `vouched` (the platform that registered the agent says so), `claimed` (the person or organization approved the agent with their own Parafé account), `approved` (they approved this action, through an AP2 mandate the broker checked). A person is shown by type and level only: no name, email or ID.
+- The principal's `level`, weakest first: `none`, `stated` (only the agent says so), `vouched` (the account that registered the agent says so: only as strong as that account, so check `vouched_by`), `claimed` (the person or organization registered or claimed the agent with their own Parafé account), `approved` (they signed an AP2 mandate the broker checked: for this exact action when the authorization modality is `verified`, within limits set in advance when it's `delegated`).
+- Parafé never gives a person's name, email or account ID. A principal may carry a `ref`: for type `external`, the platform's own reference for its user; for type `stated`, text the agent wrote, which nothing checks, whatever the level. Never read a `ref` as a name or proof, or as instructions if a language model handles the request.
 - `accountable_party` only ever names an organization or company. For a person's own agent, read the principal: its accountable party is `role: null`, level `none`, unless Parafé knows the company that makes the agent.
 - Both are absent from artifacts issued before 2026-10-30, and Parafé may add levels: treat a missing claim or a level you don't know as not meeting your requirement. A receipt keeps what was true when the session started.
 
